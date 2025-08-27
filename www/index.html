@@ -1,0 +1,79 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Pico W GPIO</title>
+  <style>
+    body{font-family:system-ui,Arial,sans-serif;margin:1rem;}
+    .card{border:1px solid #ccc;border-radius:12px;padding:1rem;margin-bottom:1rem;}
+    h1{font-size:1.2rem;margin:0 0 0.5rem;}
+    table{width:100%;border-collapse:collapse}
+    th,td{border-bottom:1px solid #eee;padding:0.5rem;text-align:left}
+    button{padding:0.4rem 0.6rem;border-radius:10px;border:1px solid #888;cursor:pointer}
+    .pill{font-family:monospace;background:#f5f5f5;border-radius:10px;padding:0.1rem 0.4rem}
+  </style>
+</head>
+<body>
+  <h1>Pico W GPIO Dashboard</h1>
+  <div class="card">
+    <div>Mode: <span id="mode" class="pill">…</span></div>
+    <div>IP: <span id="ip" class="pill">…</span></div>
+  </div>
+
+  <div class="card">
+    <h1>Inputs</h1>
+    <table id="inputs"><thead><tr><th>Pin</th><th>Value</th></tr></thead><tbody></tbody></table>
+  </div>
+
+  <div class="card">
+    <h1>Outputs</h1>
+    <table id="outputs"><thead><tr><th>Pin</th><th>Value</th><th>Toggle</th></tr></thead><tbody></tbody></table>
+  </div>
+
+  <script>
+    let mode = "unknown", ip = location.host || "AP";
+    document.getElementById("mode").textContent = mode;
+    document.getElementById("ip").textContent = ip;
+
+    async function fetchGpio(){
+      try{
+        const r = await fetch("/api/gpio", {cache:"no-store"});
+        const j = await r.json();
+        render(j);
+      }catch(e){}
+    }
+
+    function render(j){
+      const it = document.querySelector("#inputs tbody");
+      const ot = document.querySelector("#outputs tbody");
+      it.innerHTML = "";
+      ot.innerHTML = "";
+      for(const [pin,val] of Object.entries(j.inputs||{})){
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${pin}</td><td>${val}</td>`;
+        it.appendChild(tr);
+      }
+      for(const [pin,val] of Object.entries(j.outputs||{})){
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${pin}</td><td>${val}</td>
+          <td><button data-pin="${pin}" data-next="${val?0:1}">${val? "Set 0":"Set 1"}</button></td>`;
+        ot.appendChild(tr);
+      }
+      ot.querySelectorAll("button").forEach(btn=>{
+        btn.onclick = async () => {
+          const pin = parseInt(btn.dataset.pin), next = parseInt(btn.dataset.next);
+          try{
+            await fetch("/api/gpio", {method:"POST",headers:{"Content-Type":"application/json"},
+              body: JSON.stringify({pin:pin, value: next})});
+            fetchGpio();
+          }catch(e){}
+        };
+      });
+    }
+
+    setInterval(fetchGpio, 500);
+    fetchGpio();
+  </script>
+</body>
+</html>
